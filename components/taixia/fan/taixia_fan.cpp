@@ -137,7 +137,7 @@ static const char *const TAG = "taixia.fan";
         if ((buffer[3] == 0xFF) && (buffer[4] == 0xFF))
           ESP_LOGV(TAG, "Invaild value");
         else
-          this->speed = buffer[4];
+          this->speed = (buffer[4] > this->fan_speed_offset_) ? buffer[4] - this->fan_speed_offset_ : 0;
     }
 
     this->publish_state();
@@ -176,8 +176,10 @@ static const char *const TAG = "taixia.fan";
                     this->state = get_u16(response, i + 1);
                     this->parent_->power_switch(this->state);
                   break;
-                  case SERVICE_ID_DEHUMIDTFIER_FAN_LEVEL:
-                    this->speed = get_u16(response, i + 1);
+                  case SERVICE_ID_DEHUMIDTFIER_FAN_LEVEL: {
+                    uint16_t raw_speed = get_u16(response, i + 1);
+                    this->speed = (raw_speed > this->fan_speed_offset_) ? raw_speed - this->fan_speed_offset_ : 0;
+                  }
                   break;
                   case SERVICE_ID_DEHUMIDTFIER_MODE:
                     this->set_preset_mode_(get_preset_mode_(get_u16(response, i + 1)));
@@ -233,7 +235,7 @@ static const char *const TAG = "taixia.fan";
               this->parent_->send_cmd(command, buffer, 6);
             }
             command[2] = WRITE | speed;
-            command[4] = this->speed;
+            command[4] = this->speed + (this->sa_id_ == SA_ID_DEHUMIDIFIER ? this->fan_speed_offset_ : 0);
             command[5] = this->parent_->checksum(command, 5);
             this->parent_->send_cmd(command, buffer, 6);
         }

@@ -18,6 +18,7 @@ class TaiXiaFan : public TaiXiaListener, public PollingComponent, public fan::Fa
   void set_mode(uint8_t mode) { this->mode_ = mode; }
   void set_oscillation(uint8_t oscillation) { this->oscillation_ = oscillation; }
   void set_speed_count(uint8_t speed_count) { this->speed_count_ = speed_count; }
+  void set_fan_speed_offset(uint8_t offset) { this->fan_speed_offset_ = offset; }
   void set_sa_id(uint8_t sa_id) { this->sa_id_ = sa_id; };
   void set_have_sensors(bool have_sensors) { this->have_sensors_ = have_sensors; };
   void set_preset_modes(std::initializer_list<const char *> presets) { preset_modes_ = presets; }
@@ -34,6 +35,7 @@ class TaiXiaFan : public TaiXiaListener, public PollingComponent, public fan::Fa
   optional<uint8_t> mode_{};
   optional<uint8_t> oscillation_{};
   int speed_count_{};
+  uint8_t fan_speed_offset_{0};
   uint8_t sa_id_;
   bool have_sensors_{false};
   std::vector<const char *> preset_modes_{};
