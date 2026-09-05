@@ -25,6 +25,7 @@ DEPENDENCIES = ["taixia"]
 CONF_OSCILLATIONT = "oscillation"
 CONF_FAN_MODES = "fan_modes"
 CONF_DEHUMIDIFIER_MODES = "dehumidifier_modes"
+CONF_FAN_SPEED_OFFSET = "fan_speed_offset"
 
 SUPPORTED_FAN_MODES_OPTIONS = {
     "mode 1": 0,
@@ -59,6 +60,7 @@ CONFIG_SCHEMA = cv.All(
             cv.Optional(CONF_MODE, default=5): cv.int_range(min=0, max=5),
             cv.Optional(CONF_SPEED_COUNT, default=5): cv.int_range(min=1, max=16),
             cv.Optional(CONF_PRESET_MODES): validate_preset_modes,
+            cv.Optional(CONF_FAN_SPEED_OFFSET, default=0): cv.int_range(min=0, max=10),
         }
     ).extend(cv.COMPONENT_SCHEMA).extend(cv.polling_component_schema("30s")),
     cv.has_at_least_one_key(CONF_SPEED, CONF_MODE),
@@ -88,6 +90,8 @@ async def to_code(config):
         cg.add(var.set_mode(config[CONF_MODE]))
     if CONF_PRESET_MODES in config:
         cg.add(var.set_preset_modes(config[CONF_PRESET_MODES]))
+    if CONF_FAN_SPEED_OFFSET in config:
+        cg.add(var.set_fan_speed_offset(config[CONF_FAN_SPEED_OFFSET]))
 
     cg.add(taixia.register_listener(var))
     cg.add(var.set_taixia_parent(taixia))
