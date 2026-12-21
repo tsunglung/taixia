@@ -17,6 +17,7 @@ CONF_SA_ID = "sa_id"
 CONF_MAX_LENGTH = "max_length"
 CONF_RESPONSE_TIME = "response_time"
 CONF_OPTIMISTIC = "optimistic"
+CONF_PANASONIC_IR_POWER_OFF = "panasonic_ir_power_off"
 CONF_AIR_CONDITIONER = "airconditioner"
 CONF_AIRPURIFIER = "airpurifier"
 CONF_DEHUMIDIFIER = "dehumidifier"
@@ -41,7 +42,8 @@ CONFIG_SCHEMA = uart.UART_DEVICE_SCHEMA.extend(
         cv.Optional(CONF_VERSION): cv.float_range(min=1.0, max=4.9),
         cv.Optional(CONF_MAX_LENGTH, default=6): cv.int_range(min=6, max=100),
         cv.Optional(CONF_RESPONSE_TIME): cv.int_range(min=0, max=65000),
-        cv.Optional(CONF_OPTIMISTIC): cv.boolean
+        cv.Optional(CONF_OPTIMISTIC): cv.boolean,
+        cv.Optional(CONF_PANASONIC_IR_POWER_OFF, default=False): cv.boolean,
     }
 )
 
@@ -68,3 +70,6 @@ async def to_code(config):
 
     if CONF_OPTIMISTIC in config:
         cg.add(var.set_optimistic(config[CONF_OPTIMISTIC]))
+
+    if CONF_PANASONIC_IR_POWER_OFF in config:
+        cg.add(var.set_panasonic_ir_power_off(config[CONF_PANASONIC_IR_POWER_OFF]))

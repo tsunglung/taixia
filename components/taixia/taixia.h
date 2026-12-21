@@ -74,6 +74,8 @@ namespace taixia {
 #define SERVICE_ID_CLIMATE_3A 0x3A
 #define SERVICE_ID_CLIMATE_3B 0x3B
 #define SERVICE_ID_CLIMATE_40 0x40
+// Virtual service ID for derived Panasonic native mold-dry active state
+#define SERVICE_ID_CLIMATE_MOLD_DRYING 0xFE
 
 #define SA_ID_WASHER 0x03
 #define SERVICE_ID_WASHER_STATUS 0x00
@@ -229,6 +231,8 @@ class TaiXia : public uart::UARTDevice, public Component {
   void register_listener(TaiXiaListener *listener) { this->listeners_.push_back(listener); }
   void set_optimistic(bool update) { this->optimistic_ = update; }
   bool get_optimistic() { return this->optimistic_; }
+  void set_panasonic_ir_power_off(bool enable) { this->panasonic_ir_power_off_ = enable; }
+  bool get_panasonic_ir_power_off() const { return this->panasonic_ir_power_off_; }
 
   uint8_t checksum(const uint8_t *data, uint8_t len);
   void readline(bool handle_response);
@@ -240,6 +244,9 @@ class TaiXia : public uart::UARTDevice, public Component {
       return write_command_(command, response, len, len);
   }
   void switch_command(uint8_t sa_id, uint8_t service_id, bool onoff);
+  bool power_off_climate();
+  void schedule_status_poll(uint32_t delay_ms);
+  bool has_pending_status_poll() const { return this->status_poll_pending_; }
   void set_number(uint8_t sa_id, uint8_t service_id, float value);
   void get_number(uint8_t sa_id, uint8_t service_id, uint8_t *buffer);
   void button_command(uint8_t sa_id, uint8_t service_id, uint8_t value);
@@ -263,6 +270,7 @@ class TaiXia : public uart::UARTDevice, public Component {
   TAIXIA_SWITCH(power_switch)
 
   // Climate 0x01
+  TAIXIA_BINARY_SENSOR(mold_drying_binary_sensor)
   TAIXIA_BUTTON(energy_reset_button)
   TAIXIA_BUTTON(filter_clean_hours_button)
   TAIXIA_SWITCH(sleepy_switch)
@@ -336,6 +344,8 @@ class TaiXia : public uart::UARTDevice, public Component {
   // that have arrived but do not yet form a complete frame.
   std::vector<uint8_t> rx_;
   uint32_t rx_last_byte_ms_{0};
+  bool status_poll_pending_{false};
+  uint32_t status_poll_due_ms_{0};
   uint8_t protocol_;
   uint8_t sa_id_;
   float version_{4.0};
@@ -343,6 +353,7 @@ class TaiXia : public uart::UARTDevice, public Component {
   uint16_t max_length_{0};
   uint32_t response_time_{1};
   bool optimistic_{false};
+  bool panasonic_ir_power_off_{false};
   bool have_sensors_{false};
 
   std::vector<TaiXiaListener *> listeners_{};
@@ -350,6 +361,37 @@ class TaiXia : public uart::UARTDevice, public Component {
   bool write_command_(const uint8_t *command, uint8_t *response, uint8_t len, uint8_t tlen, uint32_t timeout);
   bool write_command_(const uint8_t *command, uint8_t *response, uint8_t len, uint8_t tlen);
 };
+
+// Detect Panasonic native mold-dry running from a 0x08 status frame:
+// Power (0x00) == 1 while On-Timer (0x0B) != 0xFFFF and Off-Timer (0x0C) == 0xFFFF.
+inline bool is_panasonic_mold_drying(const std::vector<uint8_t> &response) {
+  if (response.size() < 7 || response[0] < 7 || response[0] > response.size() ||
+      response[1] != SA_ID_ALL || response[2] != SERVICE_ID_READ_STATUS) {
+    return false;
+  }
+  bool has_power = false;
+  bool has_on_timer = false;
+  bool has_off_timer = false;
+  uint16_t power = 0;
+  uint16_t on_timer = 0xFFFF;
+  uint16_t off_timer = 0;
+  for (size_t i = 3; i + 2 < static_cast<size_t>(response[0]) - 1; i += 3) {
+    const uint8_t sid = response[i];
+    const uint16_t val = (static_cast<uint16_t>(response[i + 1]) << 8) | response[i + 2];
+    if (sid == SERVICE_ID_CLIMATE_STATUS) {
+      has_power = true;
+      power = val;
+    } else if (sid == SERVICE_ID_CLIMATE_ON_TIMER) {
+      has_on_timer = true;
+      on_timer = val;
+    } else if (sid == SERVICE_ID_CLIMATE_OFF_TIMER) {
+      has_off_timer = true;
+      off_timer = val;
+    }
+  }
+  return has_power && has_on_timer && has_off_timer &&
+         power == 1 && on_timer != 0xFFFF && off_timer == 0xFFFF;
+}
 
 }  // namespace taixia
 }  // namespace esphome

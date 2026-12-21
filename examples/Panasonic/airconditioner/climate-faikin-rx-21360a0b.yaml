@@ -195,6 +195,8 @@ text_sensor:
 taixia:
   sa_id: 1
   response_time: 65000
+  # Set to true to send Panasonic 0x70 virtual-IR power-off so native mold-dry triggers on shutdown
+  panasonic_ir_power_off: false
 
 time:
   - platform: homeassistant

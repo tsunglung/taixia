@@ -30,6 +30,7 @@ CONF_ODOURS = "odours"
 CONF_FRONT_FILTER_NOTIFY = "front_filter_notify"
 CONF_PM25_FILTER_NOTIFY = "pm25_filter_notify"
 CONF_FILTER_RESET = "filter_reset"
+CONF_MOLD_DRYING = "mold_drying"
 
 ICONS = {
     CONF_POWER: "mdi:chip",
@@ -38,7 +39,8 @@ ICONS = {
     CONF_SIDE_AIR_FLOW: "mdi:waves",
     CONF_DEFROST: "mdi:snowflake-melt",
     CONF_FRONT_FILTER_NOTIFY: "mdi:air-filter",
-    CONF_PM25_FILTER_NOTIFY: "mdi:air-filter"
+    CONF_PM25_FILTER_NOTIFY: "mdi:air-filter",
+    CONF_MOLD_DRYING: "mdi:weather-windy"
 }
 
 DEVICE_CLASS = {
@@ -48,11 +50,13 @@ DEVICE_CLASS = {
     CONF_SIDE_AIR_FLOW: DEVICE_CLASS_RUNNING,
     CONF_DEFROST: DEVICE_CLASS_RUNNING,
     CONF_FRONT_FILTER_NOTIFY: DEVICE_CLASS_RUNNING,
-    CONF_PM25_FILTER_NOTIFY: DEVICE_CLASS_RUNNING
+    CONF_PM25_FILTER_NOTIFY: DEVICE_CLASS_RUNNING,
+    CONF_MOLD_DRYING: DEVICE_CLASS_RUNNING
 }
 
 CLIMATE_TYPES = {
-    CONF_FILTER_NOTIFY: 0x12
+    CONF_FILTER_NOTIFY: 0x12,
+    CONF_MOLD_DRYING: 0xFE
 }
 
 DEHUMIDIFIER_TYPES = {
@@ -84,6 +88,12 @@ TAIXIA_BINARY_SENSOR_SCHEMA = binary_sensor.binary_sensor_schema(
     entity_category=ENTITY_CATEGORY_DIAGNOSTIC
 ).extend(cv.COMPONENT_SCHEMA)
 
+TAIXIA_MOLD_DRYING_SCHEMA = binary_sensor.binary_sensor_schema(
+    TaiXiaBinarySensor,
+    icon="mdi:weather-windy",
+    device_class=DEVICE_CLASS_RUNNING
+).extend(cv.COMPONENT_SCHEMA)
+
 TAIXIA_COMPONENT_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(TaiXiaBinarySensor),
@@ -94,7 +104,12 @@ TAIXIA_COMPONENT_SCHEMA = cv.Schema(
 )
 
 CONFIG_SCHEMA = TAIXIA_COMPONENT_SCHEMA.extend(
-    {cv.Optional(type): TAIXIA_BINARY_SENSOR_SCHEMA for type in TYPES}
+    {
+        cv.Optional(type): (
+            TAIXIA_MOLD_DRYING_SCHEMA if type == CONF_MOLD_DRYING else TAIXIA_BINARY_SENSOR_SCHEMA
+        )
+        for type in TYPES
+    }
 )
 
 async def add_binay_sensor(config, sa_type, service_id, sa_id):
