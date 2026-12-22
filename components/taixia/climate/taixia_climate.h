@@ -43,6 +43,7 @@ class TaiXiaClimate : public climate::Climate, public TaiXiaListener, public Pol
   void set_supported_swing_modes(const climate::ClimateSwingModeMask &modes);
   void set_supported_preset_modes(const climate::ClimatePresetMask &modes);
   void set_supported_humidity(bool feature) { this->supported_humidity_ = feature; }
+  void set_panasonic_ir_power_off(bool enable) { this->panasonic_ir_power_off_ = enable; }
 
   void set_taixia_parent(TaiXia *parent) { this->parent_ = parent; }
 
@@ -56,6 +57,7 @@ class TaiXiaClimate : public climate::Climate, public TaiXiaListener, public Pol
   bool supports_dry_{false};
   bool supports_fan_only_{false};
   bool supported_humidity_{false};
+  bool panasonic_ir_power_off_{false};
   uint8_t preset_modes_;
   uint16_t fan_modes_;
   uint8_t swing_modes_;

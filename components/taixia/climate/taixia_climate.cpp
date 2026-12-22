@@ -46,6 +46,7 @@ using namespace esphome::climate;
     for (const auto &preset : traits.get_supported_custom_presets()) {
       ESP_LOGCONFIG(TAG, "   - %s (c)", preset);
     }
+    ESP_LOGCONFIG(TAG, "  Panasonic IR power-off: %s", this->panasonic_ir_power_off_ ? "YES" : "NO");
   }
 
   void TaiXiaClimate::setup() {
@@ -89,7 +90,7 @@ using namespace esphome::climate;
         this->mode = *call.get_mode();
         if (this->mode == CLIMATE_MODE_OFF) {
             this->parent_->power_switch(false);
-            if ((this->sa_id_ != 14) && this->parent_->get_panasonic_ir_power_off()) {
+            if ((this->sa_id_ != 14) && this->panasonic_ir_power_off_) {
               this->parent_->power_off_climate();
             } else {
               if (this->sa_id_ == 14)
@@ -241,7 +242,7 @@ using namespace esphome::climate;
     if (call.get_fan_mode().has_value()) {
       this->fan_mode = *call.get_fan_mode();
       if ((this->fan_mode.value() == climate::CLIMATE_FAN_OFF) && (this->sa_id_ != 14) &&
-          this->parent_->get_panasonic_ir_power_off()) {
+          this->panasonic_ir_power_off_) {
         this->parent_->power_off_climate();
       } else {
         if (this->sa_id_ == 14)
@@ -695,7 +696,7 @@ using namespace esphome::climate;
     else
       this->swing_mode = climate::CLIMATE_SWING_OFF;
 
-    if ((this->sa_id_ == SA_ID_CLIMATE) && this->parent_->get_panasonic_ir_power_off() &&
+    if ((this->sa_id_ == SA_ID_CLIMATE) && this->panasonic_ir_power_off_ &&
         is_panasonic_mold_drying(response)) {
       this->mode = CLIMATE_MODE_OFF;
       this->action = CLIMATE_ACTION_DRYING;

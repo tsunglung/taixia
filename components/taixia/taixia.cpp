@@ -29,7 +29,6 @@ static const uint32_t PANASONIC_IR_POST_ACK_DELAY_MS = 250;
   void TaiXia::dump_config() {
     ESP_LOGCONFIG(TAG, "TaiXIA:");
     ESP_LOGCONFIG(TAG, "    SA_ID: %x", this->sa_id_);
-    ESP_LOGCONFIG(TAG, "    Panasonic IR power-off: %s", this->panasonic_ir_power_off_ ? "YES" : "NO");
     check_uart_settings(9600);
   }
 
