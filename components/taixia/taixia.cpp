@@ -1,3 +1,4 @@
+#include "esphome/core/hal.h"
 #include "esphome/core/helpers.h"
 #include "esphome/core/log.h"
 #include "taixia.h"
@@ -17,6 +18,13 @@ static const size_t RX_BUFFER_MAX = 512;
 // If a frame stays incomplete for this long, treat it as truncated and
 // resynchronise rather than waiting for bytes that will never arrive.
 static const uint32_t RX_STALE_MS = 250;
+// Panasonic CZ-T007 virtual-IR power-off frame via hidden Service ID 0x70.
+// Triggers native factory mold-dry (drying) when the indoor unit's conditions
+// are met, unlike standard TaiSEIA 06:01:80:00:00:87 which hard-powers off.
+static const uint8_t PANASONIC_IR_POWER_OFF_CMD[13] = {
+    0x0D, 0x01, 0x70, 0x02, 0x20, 0xE0, 0x04, 0x80, 0x98, 0x33, 0x51, 0x00, 0xC0};
+static const uint32_t PANASONIC_IR_ACK_TIMEOUT_MS = 350;
+static const uint32_t PANASONIC_IR_POST_ACK_DELAY_MS = 250;
 
   void TaiXia::dump_config() {
     ESP_LOGCONFIG(TAG, "TaiXIA:");
@@ -243,10 +251,102 @@ static const uint32_t RX_STALE_MS = 250;
       }
   }
 
+  void TaiXia::schedule_status_poll(uint32_t delay_ms) {
+    this->status_poll_pending_ = true;
+    this->status_poll_due_ms_ = millis() + delay_ms;
+  }
+
+  bool TaiXia::power_off_climate() {
+    if (this->panasonic_ir_power_off_) {
+      // Preserve any already-buffered RX bytes for loop().
+      while (this->available() && (this->rx_.size() < RX_BUFFER_MAX)) {
+        uint8_t c;
+        if (!this->read_byte(&c)) {
+          break;
+        }
+        this->rx_.push_back(c);
+        this->rx_last_byte_ms_ = millis();
+      }
+
+      this->flush();
+      this->write_array(PANASONIC_IR_POWER_OFF_CMD, sizeof(PANASONIC_IR_POWER_OFF_CMD));
+      this->flush();
+
+      // Wait for the 13-byte 0D:01:70 ACK with a self-contained millisecond
+      // timeout so the shared write_command_() path for other brands is untouched.
+      std::vector<uint8_t> ack_buf;
+      ack_buf.reserve(32);
+      const uint32_t start_ms = millis();
+      while (millis() - start_ms < PANASONIC_IR_ACK_TIMEOUT_MS) {
+        while (this->available()) {
+          uint8_t c;
+          if (!this->read_byte(&c)) {
+            break;
+          }
+          ack_buf.push_back(c);
+        }
+
+        while (!ack_buf.empty()) {
+          const uint8_t flen = ack_buf[0];
+          if (flen < MIN_FRAME_LENGTH || flen > MAX_FRAME_LENGTH) {
+            ack_buf.erase(ack_buf.begin());
+            continue;
+          }
+          if (ack_buf.size() < flen) {
+            break;
+          }
+          if (this->checksum(ack_buf.data(), flen - 1) == ack_buf[flen - 1]) {
+            if (flen == sizeof(PANASONIC_IR_POWER_OFF_CMD) &&
+                ack_buf[1] == SA_ID_CLIMATE && ack_buf[2] == 0x70) {
+              ack_buf.erase(ack_buf.begin(), ack_buf.begin() + flen);
+              for (uint8_t b : ack_buf) {
+                if (this->rx_.size() < RX_BUFFER_MAX) {
+                  this->rx_.push_back(b);
+                }
+              }
+              if (!ack_buf.empty()) {
+                this->rx_last_byte_ms_ = millis();
+              }
+              ESP_LOGD(TAG, "Panasonic 0x70 virtual-IR power-off ACKed");
+              this->schedule_status_poll(PANASONIC_IR_POST_ACK_DELAY_MS);
+              return true;
+            }
+            for (size_t k = 0; k < flen && this->rx_.size() < RX_BUFFER_MAX; k++) {
+              this->rx_.push_back(ack_buf[k]);
+            }
+            this->rx_last_byte_ms_ = millis();
+            ack_buf.erase(ack_buf.begin(), ack_buf.begin() + flen);
+          } else {
+            ack_buf.erase(ack_buf.begin());
+          }
+        }
+        delay(1);
+      }
+
+      for (uint8_t b : ack_buf) {
+        if (this->rx_.size() < RX_BUFFER_MAX) {
+          this->rx_.push_back(b);
+        }
+      }
+      ESP_LOGW(TAG, "Panasonic 0x70 power-off ACK timed out, falling back to standard 0x80=0");
+    }
+
+    uint8_t response[6] = {0};
+    uint8_t cmd[6] = {0x06, SA_ID_CLIMATE, (uint8_t) (WRITE | SERVICE_ID_CLIMATE_STATUS), 0x00, 0x00, 0x00};
+    cmd[5] = this->checksum(cmd, 5);
+    return this->send_cmd(cmd, response, 6);
+  }
+
   void TaiXia::switch_command(uint8_t sa_id, uint8_t service_id, bool onoff) {
     ESP_LOGV(TAG, "switch command: %d %d %d %x", this->sa_id_, sa_id, service_id, onoff);
     if (this->sa_id_ != sa_id)
       return;
+
+    if ((sa_id == SA_ID_CLIMATE) && (service_id == SERVICE_ID_CLIMATE_STATUS) && !onoff &&
+        this->panasonic_ir_power_off_) {
+      this->power_off_climate();
+      return;
+    }
 
     uint8_t response[RESPONSE_LENGTH];
     uint8_t cmd[6] = {0x06, sa_id, (uint8_t)(WRITE | service_id), 0x00, 0x00, 0x00};
@@ -501,6 +601,17 @@ static const uint32_t RX_STALE_MS = 250;
         // single byte. Dropping the whole candidate frame would skip past the
         // real start of the next one.
         this->rx_.erase(this->rx_.begin());
+      }
+    }
+
+    if (this->status_poll_pending_ &&
+        static_cast<int32_t>(millis() - this->status_poll_due_ms_) >= 0 &&
+        this->rx_.empty()) {
+      this->status_poll_pending_ = false;
+      if (this->version_ < 3.0) {
+        this->read_sa_status();
+      } else {
+        this->send(6, 0, SA_ID_ALL, SERVICE_ID_READ_STATUS, 0xFFFF);
       }
     }
   }

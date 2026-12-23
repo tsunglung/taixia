@@ -59,6 +59,7 @@ taixia:
 climate:
   - platform: taixia
     name: My Daikin Climate
+#    panasonic_ir_power_off: false  # Panasonic AC only: set true to trigger native mold-dry on power-off via 0x70
     supported_modes:
       - COOL
       - HEAT
@@ -122,3 +123,20 @@ text_sensor:
 ```
 The climate example exported to Home Assistant
 <img src="https://github.com/tsunglung/taixia/raw/master/pictures/climate.png">
+
+## Panasonic Native Mold-Dry (Optional)
+
+By default, turning off a Panasonic AC via standard TaiSEIA power-off (`0x00=0`) shuts down immediately and skips the factory mold-dry cycle. Setting `panasonic_ir_power_off: true` (default: `false`) sends the Panasonic CZ-T007 virtual-IR power-off packet (`0x70`) instead so the AC can enter its native mold-dry cycle when eligible, and reports `Mode: OFF` + `Action: DRYING` while mold-dry is active.
+
+```yaml
+climate:
+  - platform: taixia
+    name: "${upper_devicename} Climate"
+    panasonic_ir_power_off: true
+
+binary_sensor:
+  - platform: taixia
+    type: airconditioner
+    mold_drying:
+      name: "${upper_devicename} Mold Drying"
+```

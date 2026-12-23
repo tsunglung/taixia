@@ -15,6 +15,18 @@ static const char *const TAG = "taixia.binary_sensor";
   void TaiXiaBinarySensor::handle_response(std::vector<uint8_t> &response) {
     uint8_t i;
 
+    if ((this->sa_id_ == SA_ID_CLIMATE) && (this->service_id_ == SERVICE_ID_CLIMATE_MOLD_DRYING)) {
+      if (response.size() < 7 || response[0] < 7 || response[0] > response.size() ||
+          response[1] != SA_ID_ALL || response[2] != SERVICE_ID_READ_STATUS) {
+        return;
+      }
+      const bool drying = is_panasonic_mold_drying(response);
+      if (!this->has_state() || this->state != drying) {
+        this->publish_state(drying);
+      }
+      return;
+    }
+
     ESP_LOGV(TAG, " handle_response %x %x %x %x %x %x %x %x %x", \
         response[0], response[1], response[2], response[3], \
         response[4], response[5], response[6], response[7], response[8]);
